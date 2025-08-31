@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MoneTag Earning Bot</title>
+  <style>
+    :root{
+      --bg:#0f0f0f;
+      --card:#1a1a1a;
+      --accent:#13d413;
+      --accent-2:#2cff2c;
+      --danger:#ff3b3b;
+      --muted:#8b8b8b;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      background:var(--bg);
+      color:#fff;
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
+    }
+    .container{
+      width:350px;
+      background:var(--card);
+      border-radius:16px;
+      padding:20px 18px 18px;
+      box-shadow:0 8px 24px rgba(0,0,0,.35);
+      text-align:center;
+    }
+    h2{margin:4px 0 10px;font-weight:700}
+    .badge{
+      display:inline-block;background:var(--accent);
+      color:#001d00;padding:6px 10px;border-radius:999px;
+      font-size:12px;font-weight:700;margin-bottom:6px;
+    }
+    .row{display:flex;gap:8px;justify-content:center;margin-bottom:6px}
+    .stat{
+      background:#111;border:1px solid #222;border-radius:12px;
+      padding:8px 10px;flex:1;min-width:0
+    }
+    .stat b{display:block;font-size:18px;margin-bottom:2px;color:var(--accent-2)}
+    .progress-wrap{
+      margin:14px 0 12px;display:flex;justify-content:center;
+    }
+    .progress{
+      position:relative;width:120px;height:120px;border-radius:50%;
+      display:grid;place-items:center;color:var(--accent);
+      background:
+        conic-gradient(var(--accent) 0deg, var(--accent) 0deg, #262626 0deg);
+    }
+    .progress > span{
+      position:absolute;inset:8px;border-radius:50%;
+      background:#111;display:grid;place-items:center;
+      font-size:22px;font-weight:800;color:var(--accent);
+      border:1px solid #222;
+    }
+    button{
+      width:100%;padding:12px 10px;margin:6px 0;border:none;border-radius:10px;
+      font-weight:700;font-size:15px;cursor:pointer;background:var(--accent);color:#002800;
+      transition:transform .05s ease, filter .15s ease;
+    }
+    button:hover{filter:brightness(1.05)}
+    button:active{transform:translateY(1px)}
+    button.secondary{background:#272727;color:#fff;border:1px solid #333}
+    .ad-box{
+      margin-top:12px;padding:10px;background:#121212;border-radius:12px;min-height:100px;border:1px dashed #2a2a2a;
+    }
+    .ad-box.force{border:2px solid var(--danger);box-shadow:0 0 20px rgba(255,59,59,.35)}
+    .log{margin-top:8px;color:var(--muted);font-size:12px;text-align:left;max-height:110px;overflow:auto;background:#111;border:1px solid #222;border-radius:8px;padding:6px}
+    .overlay{
+      position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;place-items:center;z-index:10;
+    }
+    .modal{
+      width:min(92vw,360px);background:#171717;border:1px solid #2c2c2c;border-radius:14px;padding:16px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.5);
+    }
+    .modal h3{margin:6px 0 8px}
+    .danger{background:var(--danger);color:#fff}
+    .muted{color:var(--muted)}
+    a { color: var(--accent-2); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>MoneTag Earning Bot</h2>
+    <div class="badge">Developer: A M IMRAN</div>
+    <div class="row">
+      <div class="stat"><b id="adsCount">0</b><small>Watched Ads</small></div>
+      <div class="stat"><b id="points">0</b><small>Earned Points</small></div>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="progress" id="progress">
+        <span id="progressText">0%</span>
+      </div>
+    </div>
+
+    <button id="btnWatch">Watch Ad</button>
+    <button id="btnAuto" class="secondary">Auto Show Ads</button>
+    <button id="btnStop" class="secondary">Stop Auto Ads</button>
+
+    <div class="ad-box" id="adBox">
+      <div class="muted">Ads will load here…</div>
+    </div>
+
+    <div class="log" id="log"></div>
+  </div>
+
+  <!-- 🔌 Your ad SDK (keep exactly this tag from provider) -->
+  <script src="https://libtl.com/sdk.js" data-zone="9804182" data-sdk="show_9804182"></script>
+
+  <script>
+    // --- State ---
+    let adsWatched = 0;
+    let points = 0;
+    let autoTimer = null;
+    const MILESTONE = 10;
+
+    // --- DOM ---
+    const el = (id) => document.getElementById(id);
+    const adBox = el('adBox');
+    const logBox = el('log');
+
+    // --- Helpers ---
+    function log(msg){
+      const time = new Date().toLocaleTimeString();
+      logBox.innerHTML += "["+time+"] " + msg + "\\n";
+      logBox.scrollTop = logBox.scrollHeight;
+      console.log(msg);
+    }
+
+    function setProgress(p){
+      // cap 0..100
+      p = Math.max(0, Math.min(100, p));
+      const deg = Math.round(360 * (p / 100));
+      const ring = document.querySelector('.progress');
+      ring.style.background = "conic-gradient(var(--accent) 0deg, var(--accent) " + deg + "deg, #262626 " + deg + "deg)";
+      el('progressText').textContent = p + "%";
+    }
+
+    function updateUI(){
+      el('adsCount').textContent = adsWatched;
+      el('points').textContent = points;
+      const percent = (adsWatched % MILESTONE) * (100 / MILESTONE);
+      setProgress(percent);
+    }
+
+    // --- Ad Loading ---
+    function mountAdContainer(){
+      adBox.innerHTML = "<div id='show_9804182'></div>";
+    }
+
+    function callSdk(){
+      try{
+        if (typeof window.show_9804182 === "function"){
+          window.show_9804182();
+          log("SDK: show_9804182() called.");
+        } else {
+          log("SDK not ready yet. Will retry...");
+          // retry a few times
+          let tries = 0;
+          const t = setInterval(()=>{
+            tries++;
+            if (typeof window.show_9804182 === "function"){
+              clearInterval(t);
+              window.show_9804182();
+              log("SDK became ready, called show_9804182().");
+            }
+            if (tries > 10){ clearInterval(t); log("SDK load retry limit reached."); }
+          }, 500);
+        }
+      }catch(e){
+        log("SDK error: " + e.message);
+      }
+    }
+
+    function loadAd(force=false){
+      mountAdContainer();
+      callSdk();
+      adBox.classList.toggle('force', force);
+    }
+
+    function watchAdOnce(){
+      adsWatched++;
+      points += 5;
+      const isMilestone = (adsWatched % MILESTONE === 0);
+      if (isMilestone){
+        setProgress(100);
+        openMilestoneModal();
+        loadAd(true);
+      } else {
+        loadAd(false);
+      }
+      updateUI();
+    }
+
+    // --- Auto mode ---
+    function startAuto(){
+      if (autoTimer) return;
+      autoTimer = setInterval(()=>{
+        // Pause auto at milestones until user confirms click
+        if ((adsWatched % MILESTONE) === 0 && adsWatched !== 0){
+          return;
+        }
+        watchAdOnce();
+      }, 3500);
+      log("Auto mode started.");
+    }
+    function stopAuto(){
+      clearInterval(autoTimer);
+      autoTimer = null;
+      log("Auto mode stopped.");
+    }
+
+    // --- Milestone Modal ---
+    const overlay = document.createElement('div');
+    overlay.className = "overlay";
+    overlay.innerHTML = `
+      <div class="modal">
+        <h3>Milestone Reached (100%)</h3>
+        <p class="muted">Please <b>click the ad</b> to continue earning. This confirms real engagement.</p>
+        <div style="height:8px"></div>
+        <button id="btnIclicked" class="danger">I clicked the ad — Continue</button>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    function openMilestoneModal(){
+      overlay.style.display = "grid";
+      // Disable watch/auto until user confirms
+      el('btnWatch').disabled = true;
+      el('btnAuto').disabled = true;
+      log("Milestone reached: user must click ad to continue.");
+    }
+
+    function closeMilestoneModal(){
+      overlay.style.display = "none";
+      el('btnWatch').disabled = false;
+      el('btnAuto').disabled = false;
+      adBox.classList.remove('force');
+      log("Milestone confirmed by user.");
+    }
+
+    overlay.addEventListener('click', (e)=>{
+      // Prevent closing by clicking outside; require explicit confirmation
+      if (e.target.id === 'btnIclicked'){ closeMilestoneModal(); }
+    });
+
+    // --- Telegram user id (optional) ---
+    // Reads ?user_id=123 from the URL and greets.
+    (function greetUser(){
+      const params = new URLSearchParams(location.search);
+      const uid = params.get('user_id');
+      if (uid){
+        const h2 = document.querySelector('h2');
+        h2.textContent = "MoneTag Earning Bot • UID " + uid;
+      }
+    })();
+
+    // --- Wire up buttons ---
+    el('btnWatch').addEventListener('click', watchAdOnce);
+    el('btnAuto').addEventListener('click', startAuto);
+    el('btnStop').addEventListener('click', stopAuto);
+
+    // Initial
+    updateUI();
+    loadAd(false);
+
+    // Debug info about SDK tag presence
+    window.addEventListener('load', ()=>{
+      const sdk = document.querySelector('script[src*="libtl.com/sdk.js"]');
+      if (sdk){
+        log("SDK tag detected. zone=" + sdk.getAttribute('data-zone') + ", sdk=" + sdk.getAttribute('data-sdk'));
+      }else{
+        log("SDK tag NOT found — check your script tag.");
+      }
+    });
+  </script>
+</body>
+</html>
